@@ -1,772 +1,412 @@
-import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Float, ContactShadows, Environment, Html } from "@react-three/drei";
-import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import * as THREE from "three";
-import "./App.css";
+import React, { useRef, useState, useEffect, useMemo } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, Float, Text, MeshTransmissionMaterial, Environment, ContactShadows, Html } from '@react-three/drei';
+import { EffectComposer, Bloom, ChromaticAberration, Noise } from '@react-three/postprocessing';
+import * as THREE from 'three';
+import gsap from 'gsap';
+import { motion, AnimatePresence } from 'framer-motion';
+import './App.css';
 
-// 3D Portfolio Item
-const PortfolioItem = ({ index, title, description, position, active, onHover }) => {
-  const ref = useRef();
-  const [hovered, setHovered] = useState(false);
+// --- PARTICLE FIELD ---
+function ParticleScatter({ count = 3000 }) {
+  const points = useRef();
+  
+  const [positions, colors] = useMemo(() => {
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const colorOptions = [new THREE.Color('#00f0ff'), new THREE.Color('#7000ff'), new THREE.Color('#ff0055')];
 
-  useFrame((state) => {
-    if (ref.current) {
-      if (hovered) {
-        ref.current.rotation.y += 0.02;
-        ref.current.position.z = Math.sin(state.clock.getElapsedTime() * 2) * 2;
-      }
-      ref.current.position.x = THREE.MathUtils.lerp(ref.current.position.x, hovered ? 0.5 : 0, 0.1);
-    }
-  });
-
-  return (
-    <Float speed={2} rotation={hovered ? [0, Math.PI * 2, 0] : [0, 0, 0]}>
-      <group position={position}>
-        <mesh 
-          ref={ref}
-          onPointerOver={() => { setHovered(true); onHover(index); }}
-          onPointerOut={() => { setHovered(false); }}
-          rotation={hovered ? [0, 0, 0] : [0, Math.PI, 0]}
-        >
-          <boxGeometry args={[3, 3, 3]} />
-          <meshStandardMaterial 
-            color={hovered ? "#00ffaa" : "#00d4ff"} 
-            metalness={0.8} 
-            roughness={0.2}
-            emissive={hovered ? "#00ffaa" : "#00d4ff"}
-            emissiveIntensity={0.5}
-          />
-        </mesh>
-        <ContactShadows position={[0, -1.5, 0]} opacity={0.3} scale={3} />
-        <Html position={[0, 2.5, 0]} center>
-          <div className="portfolio-title">
-            {title}
-          </div>
-        </Html>
-      </group>
-    </Float>
-  );
-};
-
-// Exploded View Item
-const ExplodedItem = ({ items, activeIndex, exploded }) => {
-  return (
-    <group>
-      {items.map((item, i) => (
-        <mesh 
-          key={i}
-          position={exploded ? [item.position[0] * 1.5, item.position[1] * 1.5, item.position[2] * 1.5] : [0, 0, 0]}
-          rotation={exploded ? [0, Math.PI * 0.25 * i, 0] : [0, 0, 0]}
-        >
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial color={item.color} />
-        </mesh>
-      ))}
-    </group>
-  );
-};
-
-// Blueprint Lines - Wireframe effect
-const BlueprintLines = ({ active }) => {
-  const lines = [];
-  for (let i = 0; i < 20; i++) {
-    const startX = (Math.random() - 0.5) * 20;
-    const startY = (Math.random() - 0.5) * 20;
-    const startZ = (Math.random() - 0.5) * 20;
-    const angle = Math.random() * Math.PI * 2;
-    const length = 5 + Math.random() * 10;
-    
-    lines.push({
-      start: [startX, startY, startZ],
-      end: [startX + Math.cos(angle) * length, startY + Math.sin(angle) * length, startZ]
-    });
-  }
-
-  return (
-    <>
-      {lines.map((line, i) => (
-        <line key={i}>
-          <bufferGeometry>
-            <bufferAttribute
-              attach="attributes-position"
-              count={2}
-              array={new Float32Array([...line.start, ...line.end])}
-              itemSize={3}
-            />
-          </bufferGeometry>
-          <lineBasicMaterial 
-            color={active ? "#00ffaa" : "#00d4ff"} 
-            linewidth={2}
-            transparent
-            opacity={active ? 1 : 0.3}
-          />
-        </line>
-      ))}
-    </>
-  );
-};
-
-// Particle Background using Three.js Points
-const ParticleBackground = () => {
-  const pointsRef = useRef();
-  const [points, setPoints] = useState(null);
-
-  useEffect(() => {
-    const count = 2000;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const sizes = new Float32Array(count);
-    
     for (let i = 0; i < count; i++) {
-      const radius = 10 + Math.random() * 30;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      
-      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = radius * Math.cos(phi);
-      
-      const color = new THREE.Color();
-      color.setHSL(0.5 + Math.random() * 0.3, 1, 0.5);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
-      
-      sizes[i] = Math.random() * 2 + 0.5;
+      pos[i * 3] = (Math.random() - 0.5) * 40;
+      pos[i * 3 + 1] = (Math.random() - 0.5) * 40;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 40;
+
+      const c = colorOptions[Math.floor(Math.random() * colorOptions.length)];
+      col[i * 3] = c.r;
+      col[i * 3 + 1] = c.g;
+      col[i * 3 + 2] = c.b;
     }
-    
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute("size", new THREE.BufferAttribute(sizes, 1));
-    
-    const material = new THREE.PointsMaterial({
-      size: 1,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.6,
-      sizeAttenuation: true
-    });
-    
-    setPoints({ geometry, material });
-  }, []);
+    return [pos, col];
+  }, [count]);
 
   useFrame((state) => {
-    if (pointsRef.current) {
-      pointsRef.current.rotation.y += 0.0001;
-      pointsRef.current.rotation.x += 0.00005;
+    if (points.current) {
+      points.current.rotation.y = state.clock.getElapsedTime() * 0.05;
+      points.current.rotation.x = Math.sin(state.clock.getElapsedTime() * 0.03) * 0.1;
     }
   });
 
-  if (!points) return null;
-
   return (
-    <points ref={pointsRef} {...points} />
-  );
-};
-
-// Walkthrough Zoom Camera
-const WalkThroughCamera = ({ active, onTransitionComplete }) => {
-  const ref = useRef();
-  const [completed, setCompleted] = useState(false);
-
-  useFrame(({ camera }) => {
-    if (active && ref.current) {
-      if (!completed) {
-        camera.position.lerp(new THREE.Vector3(
-          10 * Math.sin(Date.now() * 0.001),
-          5 * Math.cos(Date.now() * 0.0005),
-          10 * Math.cos(Date.now() * 0.001)
-        ), 0.01);
-        
-        camera.lookAt(0, 0, 0);
-        
-        if (Date.now() > 5000) {
-          setCompleted(true);
-          onTransitionComplete && onTransitionComplete();
-        }
-      }
-    }
-  });
-
-  return null;
-};
-
-// 3D Scene
-const Scene = () => {
-  const [hoveredIndex, setHoveredIndex] = useState(null);
-  const [exploded, setExploded] = useState(false);
-  const [cameraActive, setCameraActive] = useState(false);
-  const [showBlueprint, setShowBlueprint] = useState(false);
-  const [showParticleMorph, setShowParticleMorph] = useState(false);
-  const [completedWalkthrough, setCompletedWalkthrough] = useState(false);
-  const [section, setSection] = useState("home");
-
-  const portfolioItems = [
-    { title: "3D Experience", description: "Interactive 3D portfolio" },
-    { title: "Visual Effects", description: "Advanced shaders and effects" },
-    { title: "Scroll Magic", description: "Smooth animations throughout" },
-    { title: "Cursor Art", description: "Custom cursor interactions" }
-  ];
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrollY = window.scrollY;
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      const progress = scrollY / maxScroll;
-      
-      setExploded(progress > 0.3);
-      if (progress > 0.1) setCameraActive(true);
-      if (progress > 0.15) setShowBlueprint(true);
-      if (progress > 0.25) setShowParticleMorph(true);
-    };
-
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  return (
-    <Canvas camera={{ position: [0, 5, 10], fov: 50 }}>
-      <color attach="background" args={["#0a0a12"]} />
-      
-      {/* Ambient Lighting */}
-      <ambientLight intensity={0.5} />
-      <directionalLight position={[10, 20, 15]} intensity={1} />
-      <pointLight position={[-10, -10, -10]} intensity={0.5} color="#ff00ff" />
-      
-      {/* Environment */}
-      <Environment preset="city" />
-      
-      {/* Particle Background */}
-      <ParticleBackground />
-      
-      {/* Floating Portfolio Items */}
-      {portfolioItems.map((item, i) => (
-        <PortfolioItem
-          key={i}
-          index={i}
-          title={item.title}
-          description={item.description}
-          position={[i * 5 - 10, 0, 0]}
-          active={hoveredIndex === i}
-          onHover={setHoveredIndex}
-        />
-      ))}
-      
-      {/* Exploded View Effect */}
-      {exploded && (
-        <ExplodedItem 
-          items={portfolioItems.map(item => ({
-            position: [(Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4],
-            color: `hsl(${Math.random() * 360}, 70%, 60%)`
-          }))}
-          activeIndex={hoveredIndex}
-          exploded={exploded}
-        />
-      )}
-      
-      {/* Blueprint Reveal */}
-      {showBlueprint && <BlueprintLines active={showBlueprint} />}
-      
-      {/* Walkthrough Camera */}
-      <WalkThroughCamera 
-        active={cameraActive}
-        onTransitionComplete={() => setCompletedWalkthrough(true)}
-      />
-      
-      {/* Controls */}
-      {!completedWalkthrough && (
-        <OrbitControls 
-          enableZoom={true}
-          enablePan={true}
-          autoRotate={true}
-          autoRotateSpeed={0.5}
-        />
-      )}
-    </Canvas>
-  );
-};
-
-// Smooth Loader
-const SmoothLoader = ({ loaded, onLoaded }) => {
-  const [progress, setProgress] = useState(0);
-  const ref = useRef();
-
-  useEffect(() => {
-    if (!loaded) {
-      const timer = setInterval(() => {
-        setProgress(prev => {
-          const newProgress = prev + 1;
-          if (newProgress >= 100) {
-            clearInterval(timer);
-            onLoaded && onLoaded();
-            return 100;
-          }
-          return newProgress;
-        });
-      }, 30);
-      return () => clearInterval(timer);
-    }
-  }, [loaded, onLoaded]);
-
-  return (
-    <motion.div 
-      className="smooth-loader"
-      initial={{ opacity: 1 }}
-      animate={{ opacity: loaded ? 0 : 1 }}
-      ref={ref}
-    >
-      <div className="loader-content">
-        <motion.div 
-          className="loader-bar"
-          initial={{ width: 0 }}
-          animate={{ width: `${progress}%` }}
-        />
-        <div className="loader-text">{Math.floor(progress)}%</div>
-      </div>
-    </motion.div>
-  );
-};
-
-// Dot Matrix Reveal
-const DotMatrixReveal = ({ children, delay = 0 }) => {
-  const [revealed, setRevealed] = useState(false);
-  const ref = useRef();
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setRevealed(true);
-        }
-      },
-      { threshold: 0.3 }
-    );
-
-    if (ref.current) {
-      observer.observe(ref.current);
-    }
-
-    return () => {
-      if (ref.current) {
-        observer.unobserve(ref.current);
-      }
-    };
-  }, []);
-
-  return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0 }}
-      animate={{ 
-        opacity: revealed ? 1 : 0,
-        scale: revealed ? 1 : 0.8
-      }}
-      transition={{ duration: 1, delay, type: "spring" }}
-    >
-      {children}
-    </motion.div>
-  );
-};
-
-// Liquid Distortion Effect
-const LiquidDistortion = ({ children }) => {
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      setMousePos({
-        x: (e.clientX / window.innerWidth) * 2 - 1,
-        y: -(e.clientY / window.innerHeight) * 2 + 1
-      });
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, []);
-
-  return (
-    <motion.div
-      style={{
-        overflow: "hidden",
-        filter: `distort(${mousePos.x * 0.1}, ${mousePos.y * 0.1})`
-      }}
-    >
-      {children}
-    </motion.div>
-  );
-};
-
-// Cursor Effects
-const CursorEffects = () => {
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-  const [hovering, setHovering] = useState(false);
-
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      setMousePos({ x: e.clientX, y: e.clientY });
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
-  }, []);
-
-  return (
-    <>
-      <div className="cursor-dot" style={{ left: mousePos.x - 5, top: mousePos.y - 5 }} />
-      <div 
-        className="cursor-ring" 
-        style={{ 
-          left: mousePos.x - 20, 
-          top: mousePos.y - 20,
-          transform: hovering ? "scale(3)" : "scale(1)",
-          backgroundColor: hovering ? "#00ffaa" : "#00d4ff"
-        }} 
-      />
-      <style>{`
-        .cursor-dot {
-          position: fixed;
-          width: 10px;
-          height: 10px;
-          background: #fff;
-          border-radius: 50%;
-          pointer-events: none;
-          z-index: 9999;
-          transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-        .cursor-ring {
-          position: fixed;
-          width: 40px;
-          height: 40px;
-          border: 2px solid #00d4ff;
-          border-radius: 50%;
-          pointer-events: none;
-          z-index: 9998;
-          transition: all 0.3s ease;
-        }
-      `}</style>
-    </>
-  );
-};
-
-// Parallax Section
-const ParallaxSection = ({ children, speed = 0.5, className }) => {
-  const ref = useRef();
-  const [y, setY] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setY(window.scrollY * speed);
-    };
-
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [speed]);
-
-  return (
-    <motion.div
-      ref={ref}
-      className={className}
-      style={{ transform: `translateY(${y}px)` }}
-    >
-      {children}
-    </motion.div>
-  );
-};
-
-// Page Road - Infinite Scrolling Road
-const PageRoad = () => {
-  const roadRef = useRef();
-  const [scrollProgress, setScrollProgress] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrollProgress(window.scrollY / (document.documentElement.scrollHeight - window.innerHeight));
-    };
-
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  return (
-    <div className="page-road">
-      <div className="road-overlay" style={{ opacity: scrollProgress }} />
-      <style>{`
-        .page-road {
-          position: fixed;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          pointer-events: none;
-          z-index: 100;
-        }
-        .road-overlay {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          width: 200%;
-          height: 200%;
-          background: radial-gradient(circle, transparent 20%, rgba(0, 212, 255, 0.1) 50%);
-          transform: translate(-50%, -50%) rotate(${scrollProgress * 360}deg);
-        }
-      `}</style>
-    </div>
-  );
-};
-
-// Record Wall Effect
-const RecordWall = () => {
-  const records = Array.from({ length: 50 }, (_, i) => ({
-    id: i,
-    x: Math.random() * window.innerWidth,
-    y: Math.random() * window.innerHeight,
-    size: 20 + Math.random() * 30,
-    rotation: Math.random() * 360
-  }));
-
-  return (
-    <div className="record-wall">
-      {records.map(record => (
-        <motion.div
-          key={record.id}
-          className="record"
-          style={{
-            position: "fixed",
-            left: record.x,
-            top: record.y,
-            width: record.size,
-            height: record.size / 1.5,
-            background: `conic-gradient(from ${record.rotation}deg, #00d4ff, #00ffaa, #ff00ff, #00d4ff)`,
-            borderRadius: "50%",
-            opacity: 0.3,
-            pointerEvents: "none"
-          }}
-          animate={{
-            y: [record.y, record.y - 100, record.y],
-            x: [record.x, record.x + 50, record.x],
-            rotation: [record.rotation, record.rotation + 360]
-          }}
-          transition={{
-            duration: 5 + Math.random() * 5,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
-      ))}
-    </div>
-  );
-};
-
-// Main App Component
-function App() {
-  const [loaded, setLoaded] = useState(false);
-  const [showApp, setShowApp] = useState(false);
-  const [activeSection, setActiveSection] = useState("home");
-
-  useEffect(() => {
-    // Preload assets
-    const preload = () => {
-      const img = new Image();
-      img.src = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCI+PGNpcmNsZSBjeD0iNTAiIGN5PSI1MCIgcj0iNDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwZDRmZiIgc3Ryb2tlLXdpZHRoPSIyIi8+PC9zdmc+";
-      img.onload = () => setLoaded(true);
-    };
-    preload();
-  }, []);
-
-  useEffect(() => {
-    if (loaded) {
-      setTimeout(() => {
-        setShowApp(true);
-      }, 500);
-    }
-  }, [loaded]);
-
-  return (
-    <div className="app">
-      <SmoothLoader loaded={loaded} onLoaded={() => setLoaded(true)} />
-      
-      <AnimatePresence>
-        {showApp && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="app-content"
-          >
-            <CursorEffects />
-            <PageRoad />
-            <RecordWall />
-            
-            <div className="hero-section">
-              <h1 className="hero-title">3D Portfolio Experience</h1>
-              <p className="hero-subtitle">Advanced 3D visuals with scroll animations</p>
-            </div>
-            
-            <motion.div className="canvas-container">
-              <Scene />
-            </motion.div>
-
-            <section className="sections">
-              <DotMatrixReveal delay={0.1}>
-                <ParallaxSection speed={0.3}>
-                  <div className="section">
-                    <h2>Particle Scatter</h2>
-                    <p>Interactive particle systems that react to cursor movement</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.2}>
-                <ParallaxSection speed={0.5}>
-                  <div className="section">
-                    <h2>Blue Print Reveal</h2>
-                    <p>Wireframe lines that reveal the structure of 3D objects</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.3}>
-                <ParallaxSection speed={0.7}>
-                  <div className="section">
-                    <h2>Exploded View</h2>
-                    <p>Components separate on scroll with 3D transformations</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.4}>
-                <ParallaxSection speed={0.9}>
-                  <div className="section">
-                    <h2>Page Road</h2>
-                    <p>Animated radial gradient overlay following scroll progress</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.5}>
-                <ParallaxSection speed={0.4}>
-                  <div className="section">
-                    <h2>Flavor Spin</h2>
-                    <p>Objects that spin with color transitions on hover</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.6}>
-                <ParallaxSection speed={0.6}>
-                  <div className="section">
-                    <h2>Letter Portal</h2>
-                    <p>Individual letters that create portals with 3D effects</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.7}>
-                <ParallaxSection speed={0.8}>
-                  <div className="section">
-                    <h2>Hover Effects</h2>
-                    <p>3D hover interactions with rotation and scaling</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.8}>
-                <ParallaxSection speed={0.2}>
-                  <div className="section">
-                    <h2>Smooth Loader</h2>
-                    <p>Progress-based loader with smooth animations</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={0.9}>
-                <ParallaxSection speed={0.5}>
-                  <div className="section">
-                    <h2>3D Motion</h2>
-                    <p>Floating 3D objects with complex animations</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.0}>
-                <ParallaxSection speed={0.3}>
-                  <div className="section">
-                    <h2>Entrance Reveal</h2>
-                    <p>Staggered reveal with spring animations</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.1}>
-                <ParallaxSection speed={0.7}>
-                  <div className="section">
-                    <h2>Micro Interaction</h2>
-                    <p>Subtle interactions for every clickable element</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.2}>
-                <ParallaxSection speed={0.4}>
-                  <div className="section">
-                    <h2>Parallax Effect</h2>
-                    <p>Multiple layers moving at different speeds</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.3}>
-                <ParallaxSection speed={0.6}>
-                  <div className="section">
-                    <h2>Dot Matrix Reveal</h2>
-                    <p>Grid-based reveal animation on scroll</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.4}>
-                <ParallaxSection speed={0.2}>
-                  <div className="section">
-                    <h2>Liquid Distortion</h2>
-                    <p>Mouse-controlled distortion effects</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.5}>
-                <ParallaxSection speed={0.8}>
-                  <div className="section">
-                    <h2>Particle Morph</h2>
-                    <p>Particles morphing into different shapes</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.6}>
-                <ParallaxSection speed={0.5}>
-                  <div className="section">
-                    <h2>Record Wall</h2>
-                    <p>Animated records playing in the background</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-
-              <DotMatrixReveal delay={1.7}>
-                <ParallaxSection speed={0.3}>
-                  <div className="section">
-                    <h2>Walkthrough Zoom</h2>
-                    <p>Camera that zooms through the scene</p>
-                  </div>
-                </ParallaxSection>
-              </DotMatrixReveal>
-            </section>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <points ref={points}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" count={positions.length / 3} array={positions} itemSize={3} />
+        <bufferAttribute attach="attributes-color" count={colors.length / 3} array={colors} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial size={0.08} vertexColors transparent opacity={0.8} blending={THREE.AdditiveBlending} />
+    </points>
   );
 }
 
-export default App;
+// --- INTERACTIVE 3D PROJECT CARD (FLAVOR SPIN & EXPLODED VIEW) ---
+function ProjectCard({ position, rotation, title, category, index, activeIndex, setActiveIndex, exploded }) {
+  const meshRef = useRef();
+  const [hovered, setHovered] = useState(false);
+  const isActive = activeIndex === index;
+
+  useFrame((state, delta) => {
+    if (meshRef.current) {
+      meshRef.current.rotation.y += hovered ? 0.03 : 0.005;
+      meshRef.current.rotation.x = THREE.MathUtils.lerp(meshRef.current.rotation.x, hovered ? 0.2 : 0, 0.1);
+
+      const targetX = position[0] + (exploded ? (index % 2 === 0 ? -2.5 : 2.5) : 0);
+      const targetY = position[1] + (exploded ? (index < 2 ? 2 : -2) : 0);
+      const targetZ = position[2] + (exploded ? (index === 0 ? 3 : -3) : 0);
+
+      meshRef.current.position.x = THREE.MathUtils.lerp(meshRef.current.position.x, targetX, 0.08);
+      meshRef.current.position.y = THREE.MathUtils.lerp(meshRef.current.position.y, targetY, 0.08);
+      meshRef.current.position.z = THREE.MathUtils.lerp(meshRef.current.position.z, targetZ, 0.08);
+    }
+  });
+
+  return (
+    <group position={position} rotation={rotation}>
+      <Float speed={3} rotationIntensity={0.5} floatIntensity={1}>
+        <mesh
+          ref={meshRef}
+          onPointerOver={() => setHovered(true)}
+          onPointerOut={() => setHovered(false)}
+          onClick={() => setActiveIndex(index)}
+        >
+          <boxGeometry args={[3.2, 4.2, 0.4]} />
+          <MeshTransmissionMaterial
+            backside
+            samples={16}
+            resolution={512}
+            transmission={0.95}
+            roughness={0.1}
+            thickness={1.2}
+            iof={1.5}
+            chromaticAberration={0.3}
+            anisotropy={0.3}
+            color={isActive ? '#00f0ff' : hovered ? '#ff0055' : '#1a1a2e'}
+          />
+        </mesh>
+
+        <Html position={[0, -2.6, 0.5]} center distanceFactor={10}>
+          <div className={`project-label ${isActive ? 'active' : ''}`}>
+            <span className="project-category">{category}</span>
+            <h3>{title}</h3>
+          </div>
+        </Html>
+      </Float>
+    </group>
+  );
+}
+
+// --- CENTRAL HERO OBJECT (PORTAL / TORUS KNOT) ---
+function PortalObject({ scrollProgress }) {
+  const portalRef = useRef();
+
+  useFrame((state) => {
+    if (portalRef.current) {
+      portalRef.current.rotation.x = state.clock.getElapsedTime() * 0.2;
+      portalRef.current.rotation.y = state.clock.getElapsedTime() * 0.3 + scrollProgress * Math.PI;
+      const scale = 1 + scrollProgress * 1.5;
+      portalRef.current.scale.set(scale, scale, scale);
+    }
+  });
+
+  return (
+    <group ref={portalRef}>
+      <mesh>
+        <torusKnotGeometry args={[2, 0.6, 128, 32]} />
+        <MeshTransmissionMaterial
+          samples={24}
+          resolution={1024}
+          transmission={0.98}
+          roughness={0.05}
+          thickness={2.5}
+          ior={1.6}
+          chromaticAberration={0.5}
+          color="#00f0ff"
+          emissive="#0044ff"
+          emissiveIntensity={0.3}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+// --- MAIN 3D SCENE ---
+function Scene({ scrollProgress, activeIndex, setActiveIndex, exploded }) {
+  return (
+    <>
+      <color attach="background" args={['#030308']} />
+      <ambientLight intensity={0.8} />
+      <directionalLight position={[10, 20, 15]} intensity={2} color="#00f0ff" />
+      <pointLight position={[-10, -10, -10]} intensity={1.5} color="#ff0055" />
+      <Environment preset="night" />
+
+      <ParticleScatter />
+
+      <PortalObject scrollProgress={scrollProgress} />
+
+      <ProjectCard 
+        position={[-5, 2, -1]} 
+        rotation={[0, 0.3, 0]} 
+        title="Neural Vision AI" 
+        category="Deep Learning / 3D" 
+        index={0} 
+        activeIndex={activeIndex} 
+        setActiveIndex={setActiveIndex} 
+        exploded={exploded} 
+      />
+      <ProjectCard 
+        position={[5, 2, -1]} 
+        rotation={[0, -0.3, 0]} 
+        title="Quantum Engine" 
+        category="WebGPU / Shaders" 
+        index={1} 
+        activeIndex={activeIndex} 
+        setActiveIndex={setActiveIndex} 
+        exploded={exploded} 
+      />
+      <ProjectCard 
+        position={[-5, -3, 0]} 
+        rotation={[0, 0.1, 0]} 
+        title="CyberSpace UI" 
+        category="Immersive Experience" 
+        index={2} 
+        activeIndex={activeIndex} 
+        setActiveIndex={setActiveIndex} 
+        exploded={exploded} 
+      />
+      <ProjectCard 
+        position={[5, -3, 0]} 
+        rotation={[0, -0.1, 0]} 
+        title="MetaVerse Nexus" 
+        category="Spatial Computing" 
+        index={3} 
+        activeIndex={activeIndex} 
+        setActiveIndex={setActiveIndex} 
+        exploded={exploded} 
+      />
+
+      <EffectComposer>
+        <Bloom intensity={1.2} luminanceThreshold={0.2} luminanceSmoothing={0.9} />
+        <ChromaticAberration offset={[0.002, 0.002]} />
+        <Noise opacity={0.03} />
+      </EffectComposer>
+    </>
+  );
+}
+
+// --- CUSTOM CURSOR ---
+function CustomCursor() {
+  const cursorRef = useRef();
+  const followerRef = useRef();
+
+  useEffect(() => {
+    const onMouseMove = (e) => {
+      const { clientX, clientY } = e;
+      if (cursorRef.current && followerRef.current) {
+        cursorRef.current.style.transform = `translate3d(${clientX}px, ${clientY}px, 0)`;
+        followerRef.current.style.transform = `translate3d(${clientX}px, ${clientY}px, 0)`;
+      }
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    return () => window.removeEventListener('mousemove', onMouseMove);
+  }, []);
+
+  return (
+    <>
+      <div ref={cursorRef} className="custom-cursor" />
+      <div ref={followerRef} className="cursor-follower" />
+    </>
+  );
+}
+
+// --- SMOOTH LOADER ---
+function Loader({ onComplete }) {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setProgress((prev) => {
+        if (prev >= 100) {
+          clearInterval(interval);
+          setTimeout(onComplete, 400);
+          return 100;
+        }
+        return prev + 4;
+      });
+    }, 30);
+    return () => clearInterval(interval);
+  }, [onComplete]);
+
+  return (
+    <motion.div 
+      className="loader-overlay"
+      exit={{ opacity: 0, scale: 1.1 }}
+      transition={{ duration: 0.8, ease: [0.76, 0, 0.24, 1] }}
+    >
+      <div className="loader-content">
+        <div className="loader-title">INITIALIZING NEXUS</div>
+        <div className="loader-bar-container">
+          <div className="loader-bar-fill" style={{ width: `${progress}%` }} />
+        </div>
+        <div className="loader-counter">{progress}%</div>
+      </div>
+    </motion.div>
+  );
+}
+
+// --- MAIN APP COMPONENT ---
+export default function App() {
+  const [loaded, setLoaded] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [exploded, setExploded] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const totalScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const currentScroll = window.scrollY;
+      const progress = totalScroll > 0 ? currentScroll / totalScroll : 0;
+      setScrollProgress(progress);
+      setExploded(progress > 0.2);
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  return (
+    <div className="app-container">
+      <CustomCursor />
+      
+      <AnimatePresence>
+        {!loaded && <Loader onComplete={() => setLoaded(true)} />}
+      </AnimatePresence>
+
+      <div className="canvas-wrapper">
+        <Canvas 
+          camera={{ position: [0, 0, 10], fov: 60 }}
+          dpr={[1, 2]}
+          gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
+        >
+          <Scene 
+            scrollProgress={scrollProgress} 
+            activeIndex={activeIndex} 
+            setActiveIndex={setActiveIndex} 
+            exploded={exploded}
+          />
+        </Canvas>
+      </div>
+
+      <nav className="navbar">
+        <div className="nav-logo">NEXUS // 3D</div>
+        <div className="nav-actions">
+          <button 
+            className={`nav-btn ${exploded ? 'active' : ''}`}
+            onClick={() => setExploded(!exploded)}
+          >
+            {exploded ? 'Collapse View' : 'Exploded View'}
+          </button>
+          <button 
+            className="nav-btn primary"
+            onClick={() => window.scrollTo({ top: window.innerHeight, behavior: 'smooth' })}
+          >
+            Explore Projects
+          </button>
+        </div>
+      </nav>
+
+      <main className="main-content">
+        <section className="hero-section">
+          <motion.div 
+            className="hero-inner"
+            initial={{ opacity: 0, y: 50 }}
+            animate={{ opacity: loaded ? 1 : 0, y: loaded ? 0 : 50 }}
+            transition={{ duration: 1, delay: 0.2 }}
+          >
+            <span className="badge">NEXT-GEN 3D PORTFOLIO</span>
+            <h1>Architecting <br/><span className="gradient-text">Digital Realities</span></h1>
+            <p>Immersive WebGL experiences, generative shaders, and high-performance spatial interfaces.</p>
+            <div className="scroll-indicator">
+              <span>SCROLL TO DIVE</span>
+              <div className="scroll-line" />
+            </div>
+          </motion.div>
+        </section>
+
+        <section className="projects-section">
+          <div className="section-header">
+            <span className="section-number">01 // WORKS</span>
+            <h2>Selected Masterpieces</h2>
+          </div>
+          <div className="projects-grid">
+            {[
+              { title: 'Neural Vision AI', desc: 'Real-time computer vision inference engine with interactive 3D latent space visualization.', tech: ['React', 'Three.js', 'PyTorch'] },
+              { title: 'Quantum Engine', desc: 'High-performance WebGPU physics simulation for architectural fluid dynamics.', tech: ['WebGPU', 'TypeScript', 'GLSL'] },
+              { title: 'CyberSpace UI', desc: 'Next-generation spatial design system featuring glassmorphism and haptic feedback.', tech: ['Next.js', 'Tailwind', 'Framer'] },
+              { title: 'MetaVerse Nexus', desc: 'Decentralized 3D virtual world with real-time multi-user voice and spatial audio.', tech: ['WebRTC', 'Three.js', 'Node.js'] }
+            ].map((proj, idx) => (
+              <motion.div 
+                key={idx}
+                className={`project-card-ui ${activeIndex === idx ? 'active' : ''}`}
+                onClick={() => setActiveIndex(idx)}
+                whileHover={{ y: -8 }}
+                transition={{ duration: 0.3 }}
+              >
+                <div className="card-top">
+                  <span className="card-idx">0{idx + 1}</span>
+                  <span className="card-status">LIVE SYSTEM</span>
+                </div>
+                <h3>{proj.title}</h3>
+                <p>{proj.desc}</p>
+                <div className="tech-tags">
+                  {proj.tech.map((t, i) => <span key={i}>{t}</span>)}
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </section>
+
+        <section className="experience-section">
+          <div className="section-header">
+            <span className="section-number">02 // EXPERTISE</span>
+            <h2>Core Capabilities</h2>
+          </div>
+          <div className="capabilities-grid">
+            {[
+              { title: 'Spatial Computing', desc: 'Building immersive 3D web applications with Three.js, React Three Fiber, and WebGL shaders.' },
+              { title: 'Performance Optimization', desc: 'Achieving buttery-smooth 60+ FPS with advanced instancing, LODs, and asset compression.' },
+              { title: 'Generative Design', desc: 'Creating algorithmic animations, particle morphing, and reactive audio-visual experiences.' },
+              { title: 'Full-Stack Engineering', desc: 'Architecting robust backend services, real-time WebSockets, and secure cloud infrastructure.' }
+            ].map((cap, idx) => (
+              <div key={idx} className="capability-card">
+                <div className="cap-icon">⚡</div>
+                <h4>{cap.title}</h4>
+                <p>{cap.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <footer className="footer-section">
+          <h2>Ready to Build Something <span className="gradient-text">Extraordinary?</span></h2>
+          <a href="mailto:contact@nexus3d.io" className="cta-button">Initialize Contact</a>
+          <div className="footer-bottom">
+            <p>© 2026 NEXUS 3D. All rights reserved.</p>
+            <div className="social-links">
+              <a href="https://github.com" target="_blank" rel="noreferrer">GitHub</a>
+              <a href="https://twitter.com" target="_blank" rel="noreferrer">Twitter</a>
+              <a href="https://linkedin.com" target="_blank" rel="noreferrer">LinkedIn</a>
+            </div>
+          </div>
+        </footer>
+      </main>
+    </div>
+  );
+}
